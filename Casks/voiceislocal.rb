@@ -1,6 +1,6 @@
 cask "voiceislocal" do
-  version "1.4.1"
-  sha256 "5ea2f13cfd4a04be1af1d6eadc857ea7af45a515e87b55fcf1c2cb1b6a0635d4"
+  version "1.5.0"
+  sha256 "ddd2b0bb956603d7a73ae641691094b016c17605186c4791fd6ade2fc460c681"
 
   url "https://voiceislocal.com/downloads/VoiceIsLocal-#{version}.dmg"
   name "Voice is Local"
