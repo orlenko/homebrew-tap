@@ -8,6 +8,9 @@
 # v1 is arm64-only and intentionally does NOT use cargo-dist: on a native runner
 # signing is free and forge owns the formula, so dist adds nothing yet. Adopt dist
 # when adding the x64/linux matrix + build-provenance attestation.
+#
+# `macos-latest` for the reason given in ci.yml. rustc still targets macOS 11
+# on arm64 whatever image builds it.
 name: release
 
 on:
@@ -24,7 +27,7 @@ concurrency:
 
 jobs:
   release:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,7 +92,7 @@ jobs:
             exit 0
           fi
           git commit -m "formula: ${{ steps.tag.outputs.tool }} ${{ steps.tag.outputs.version }}"
-          for i in 1 2 3; do
+          for _ in 1 2 3; do
             git pull --rebase origin main && git push origin main && exit 0
             sleep $((RANDOM % 5 + 3))
           done

@@ -1,13 +1,20 @@
 # Continuous integration. Runs on every PR and push to main, entirely on
 # GitHub-hosted macOS arm64 runners (free for public repos — no extra infra).
 # Rebuilds every workspace target, runs the unit tests, lints, and enforces that
-# the generated formulae were not hand-edited.
+# the generated formulae were not hand-edited. Audits formulae and casks.
+#
+# `macos-latest`, not a pinned image: once GitHub retires a pinned image, every
+# run is cancelled within a second and never shows up as a failure. The weekly
+# run catches Homebrew, toolchain and download-link rot between releases.
 name: ci
 
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 13 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,7 +25,7 @@ concurrency:
 
 jobs:
   build-test:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -64,18 +71,44 @@ jobs:
           done
 
   audit:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: brew audit the generated formulae
+      - name: brew audit the formulae and casks
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
           # `brew audit <path>` is disabled — register this checkout as the tap
           # and audit by name instead.
           tap_dir="$(brew --repository)/Library/Taps/orlenko/homebrew-tap"
           mkdir -p "$(dirname "$tap_dir")"
           ln -sfn "$GITHUB_WORKSPACE" "$tap_dir"
+          # Homebrew refuses to load a third-party tap until it is trusted.
+          if brew trust --help >/dev/null 2>&1; then
+            brew trust orlenko/tap
+          fi
           shopt -s nullglob
           for rb in Formula/*.rb; do
-            name="$(basename "$rb" .rb)"
-            brew audit --strict "orlenko/tap/$name"
+            brew audit --strict --formula "orlenko/tap/$(basename "$rb" .rb)"
           done
+          for rb in Casks/*.rb; do
+            brew audit --strict --cask "orlenko/tap/$(basename "$rb" .rb)"
+          done
+
+      - name: Every download link answers
+        run: |
+          # HEAD only: the product site counts GETs of a DMG as downloads.
+          shopt -s nullglob
+          status=0
+          for rb in Formula/*.rb Casks/*.rb; do
+            v="$(sed -nE 's/^[[:space:]]*version "([^"]+)".*/\1/p' "$rb" | head -1)"
+            u="$(sed -nE 's/^[[:space:]]*url "([^"]+)".*/\1/p' "$rb" | head -1)"
+            u="${u//\#\{version\}/$v}"
+            if curl -fsSIL --retry 3 --max-time 60 -o /dev/null "$u"; then
+              echo "ok   $u"
+            else
+              echo "::error file=$rb::$u does not answer"
+              status=1
+            fi
+          done
+          exit "$status"
