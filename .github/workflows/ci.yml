@@ -104,7 +104,7 @@ jobs:
             v="$(sed -nE 's/^[[:space:]]*version "([^"]+)".*/\1/p' "$rb" | head -1)"
             u="$(sed -nE 's/^[[:space:]]*url "([^"]+)".*/\1/p' "$rb" | head -1)"
             u="${u//\#\{version\}/$v}"
-            if curl -fsSIL --retry 3 --max-time 60 -o /dev/null "$u"; then
+            if curl -fsSIL --retry 3 --retry-all-errors --max-time 60 -o /dev/null "$u"; then
               echo "ok   $u"
             else
               echo "::error file=$rb::$u does not answer"
